@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Controle de Entregas e Lucro</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <!-- TOP BAR -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="brand-badge">🛵</div>
+        <div>
+          <h1 class="brand-title">Controle do Turno</h1>
+          <p class="brand-subtitle">Entregas, Taxas e Diária</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="networkToggle" onclick="toggleNetwork()" class="status-pill online" title="Status de conexão">
+          <span class="status-dot"></span>
+          <span id="networkText">Online</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- BANNER OFFLINE -->
+    <div id="offlineBanner" class="offline-banner hidden">
+      <span>⚠️ <strong>Sem internet:</strong> os registros continuam salvos no aparelho.</span>
+    </div>
+
+    <!-- ABAS: HOJE X HISTÓRICO -->
+    <nav class="tabs-bar" aria-label="Navegação do aplicativo">
+      <button type="button" id="tabTodayBtn" onclick="switchTab('today')" class="tab-btn active">
+        Hoje
+      </button>
+      <button type="button" id="tabHistoryBtn" onclick="switchTab('history')" class="tab-btn">
+        Histórico de Dias
+      </button>
+    </nav>
+
+    <!-- ABA 1: HOJE -->
+    <main id="todayView" class="main-content">
+
+      <!-- PLACAR PRINCIPAL: ENTREGAS, TAXAS, DIÁRIA E LUCRO LÍQUIDO -->
+      <section class="summary-hero">
+        <div class="summary-top-row">
+          <div class="metric-box">
+            <span class="metric-label">Entregas Feitas</span>
+            <strong id="totalCountDisplay" class="metric-value">0</strong>
+          </div>
+          <div class="metric-divider"></div>
+          <div class="metric-box">
+            <span class="metric-label">Taxas + Diária</span>
+            <strong id="totalGrossDisplay" class="metric-value text-blue">R$ 0,00</strong>
+            <small id="grossBreakdownText" class="metric-sub">Taxas: R$ 0,00 • Diária: R$ 0,00</small>
+          </div>
+        </div>
+
+        <div class="profit-strip">
+          <div class="profit-main">
+            <span class="profit-label">Lucro Líquido do Dia</span>
+            <strong id="netProfitDisplay" class="profit-value text-green">R$ 0,00</strong>
+          </div>
+          <div class="expenses-summary">
+            <span>Gastos: <strong id="totalExpensesDisplay">R$ 0,00</strong></span>
+            <button type="button" onclick="openExpenseModal()" class="btn-add-expense">
+              + Lançar Gasto
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- BLOCO DE DIÁRIA DO TURNO -->
+      <section class="diaria-box">
+        <div class="diaria-header">
+          <div>
+            <span class="diaria-title">Diária do dia:</span>
+            <strong id="diariaStatusText" class="diaria-status">Nenhuma selecionada</strong>
+          </div>
+          <button type="button" id="clearDiariaBtn" onclick="setDiaria(0)" class="btn-clear-diaria hidden">
+            Limpar
+          </button>
+        </div>
+
+        <div class="diaria-grid">
+          <button type="button" id="btnDiaria20" onclick="toggleDiaria(20)" class="diaria-btn">
+            <span class="diaria-kicker">DIÁRIA</span>
+            <strong>R$ 20,00</strong>
+          </button>
+          <button type="button" id="btnDiaria40" onclick="toggleDiaria(40)" class="diaria-btn">
+            <span class="diaria-kicker">DIÁRIA</span>
+            <strong>R$ 40,00</strong>
+          </button>
+        </div>
+      </section>
+
+      <!-- ATALHOS DE 1 TOQUE PARA REGISTRAR ENTREGA -->
+      <section class="quick-presets-box">
+        <div class="presets-header">
+          <span class="presets-label">Registrar entrega (1 toque):</span>
+          <button type="button" onclick="openCustomFeeModal()" class="btn-custom-fee">
+            + Outro valor
+          </button>
+        </div>
+
+        <div class="presets-grid">
+          <button type="button" onclick="addDelivery(7)" class="preset-btn">
+            <span class="preset-plus">+1</span>
+            <strong>R$ 7,00</strong>
+          </button>
+          <button type="button" onclick="addDelivery(8)" class="preset-btn">
+            <span class="preset-plus">+1</span>
+            <strong>R$ 8,00</strong>
+          </button>
+          <button type="button" onclick="addDelivery(10)" class="preset-btn">
+            <span class="preset-plus">+1</span>
+            <strong>R$ 10,00</strong>
+          </button>
+          <button type="button" onclick="addDelivery(12)" class="preset-btn">
+            <span class="preset-plus">+1</span>
+            <strong>R$ 12,00</strong>
+          </button>
+          <button type="button" onclick="addDelivery(15)" class="preset-btn">
+            <span class="preset-plus">+1</span>
+            <strong>R$ 15,00</strong>
+          </button>
+          <button type="button" onclick="openCustomFeeModal()" class="preset-btn preset-btn-other">
+            <span class="preset-plus">✎</span>
+            <strong>Outro</strong>
+          </button>
+        </div>
+      </section>
+
+      <!-- AÇÕES DO DIA: FECHAMENTO E SALVAR NO HISTÓRICO -->
+      <section class="closing-bar actions-2-col">
+        <button type="button" onclick="openClosingModal()" class="btn btn-dark">
+          📊 Fechamento
+        </button>
+        <button type="button" onclick="archiveAndResetDay()" class="btn btn-save-history">
+          💾 Salvar e Zerar Dia
+        </button>
+      </section>
+
+      <!-- LISTA DE GASTOS DO DIA (SE HOUVER) -->
+      <section id="expensesSection" class="list-section hidden">
+        <div class="section-header">
+          <h2 class="section-title">Gastos do Dia (Combustível / Outros)</h2>
+          <button type="button" onclick="openExpenseModal()" class="link-action-btn">+ Adicionar</button>
+        </div>
+        <div id="expensesList" class="card-list"></div>
+      </section>
+
+      <!-- LISTA DE ENTREGAS DO DIA -->
+      <section class="list-section">
+        <div class="section-header">
+          <h2 class="section-title">Entregas de Hoje</h2>
+          <button type="button" onclick="resetDayDataWithoutSaving()" class="reset-link-btn">🗑️ Zerar sem salvar</button>
+        </div>
+
+        <div id="deliveriesList" class="card-list"></div>
+      </section>
+
+    </main>
+
+    <!-- ABA 2: HISTÓRICO DE DIAS -->
+    <main id="historyView" class="main-content hidden">
+      <section class="history-summary-card">
+        <span class="history-kicker">ACUMULADO NO HISTÓRICO</span>
+        <div class="history-kpis">
+          <div>
+            <small>Dias salvos</small>
+            <strong id="histDaysCount">0</strong>
+          </div>
+          <div>
+            <small>Entregas</small>
+            <strong id="histDeliveriesCount">0</strong>
+          </div>
+          <div>
+            <small>Lucro total</small>
+            <strong id="histTotalProfit" class="text-green">R$ 0,00</strong>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-header">
+        <h2 class="section-title">Dias Anteriores</h2>
+        <button type="button" onclick="clearAllHistory()" class="reset-link-btn">🗑️ Limpar histórico</button>
+      </div>
+
+      <div id="historyList" class="card-list"></div>
+    </main>
+
+    <!-- MODAL 1: OUTRO VALOR DE TAXA -->
+    <div id="customFeeModal" class="modal-overlay hidden" onclick="closeCustomFeeModal()">
+      <div class="modal-box" onclick="event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h3>Registrar Taxa de Entrega</h3>
+            <p>Digite o valor da taxa para somar no dia</p>
+          </div>
+          <button type="button" onclick="closeCustomFeeModal()" class="close-modal-btn">✕</button>
+        </div>
+
+        <form id="customFeeForm" onsubmit="submitCustomFee(event)" class="quick-form">
+          <div class="form-group">
+            <label for="customFeeInput">Valor da Taxa (R$) *</label>
+            <input
+              type="text"
+              id="customFeeInput"
+              inputmode="decimal"
+              required
+              placeholder="Ex: 14,00"
+            />
+          </div>
+
+          <div class="form-actions">
+            <button type="button" onclick="closeCustomFeeModal()" class="btn btn-call">Cancelar</button>
+            <button type="submit" class="btn btn-primary" style="flex:1;">✅ Somar Entrega</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL 2: LANÇAR GASTO DO DIA -->
+    <div id="expenseModal" class="modal-overlay hidden" onclick="closeExpenseModal()">
+      <div class="modal-box" onclick="event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h3>Lançar Gasto do Dia</h3>
+            <p>Será descontado do total do dia para calcular seu lucro</p>
+          </div>
+          <button type="button" onclick="closeExpenseModal()" class="close-modal-btn">✕</button>
+        </div>
+
+        <form id="expenseForm" onsubmit="submitExpense(event)" class="quick-form">
+          <div class="form-group">
+            <label for="expenseAmountInput">Valor do Gasto (R$) *</label>
+            <input
+              type="text"
+              id="expenseAmountInput"
+              inputmode="decimal"
+              required
+              placeholder="Ex: 25,00"
+            />
+          </div>
+
+          <div class="modal-presets">
+            <button type="button" onclick="setExpenseDesc('Gasolina')" class="preset-chip">⛽ Gasolina</button>
+            <button type="button" onclick="setExpenseDesc('Lanche / Água')" class="preset-chip">🍔 Lanche / Água</button>
+            <button type="button" onclick="setExpenseDesc('Óleo / Manutenção')" class="preset-chip">🔧 Manutenção</button>
+          </div>
+
+          <div class="form-group">
+            <label for="expenseDescInput">Descrição (opcional)</label>
+            <input
+              type="text"
+              id="expenseDescInput"
+              placeholder="Ex: Gasolina"
+            />
+          </div>
+
+          <div class="form-actions">
+            <button type="button" onclick="closeExpenseModal()" class="btn btn-call">Cancelar</button>
+            <button type="submit" class="btn btn-primary" style="flex:1;">✅ Salvar Gasto</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL 3: RESUMO DE FECHAMENTO DO DIA -->
+    <div id="closingModal" class="modal-overlay hidden" onclick="closeClosingModal()">
+      <div class="modal-box" onclick="event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h3>Fechamento do Dia</h3>
+            <p id="closingDateText">Resumo financeiro</p>
+          </div>
+          <button type="button" onclick="closeClosingModal()" class="close-modal-btn">✕</button>
+        </div>
+
+        <div class="closing-body">
+          <div class="closing-row">
+            <span>Quantidade de entregas</span>
+            <strong id="closeCountVal">0 entregas</strong>
+          </div>
+          <div class="closing-row">
+            <span>Total ganho em taxas</span>
+            <strong id="closeFeesVal" class="text-blue-dark">R$ 0,00</strong>
+          </div>
+          <div class="closing-row">
+            <span>(+) Diária do dia</span>
+            <strong id="closeDiariaVal" class="text-blue-dark">R$ 0,00</strong>
+          </div>
+          <div class="closing-row">
+            <span>Total bruto (taxas + diária)</span>
+            <strong id="closeGrossVal">R$ 0,00</strong>
+          </div>
+          <div class="closing-row">
+            <span>Média por entrega (só taxas)</span>
+            <strong id="closeAvgVal">R$ 0,00</strong>
+          </div>
+          <div class="closing-row">
+            <span>(-) Gastos do dia</span>
+            <strong id="closeExpVal" class="text-red">R$ 0,00</strong>
+          </div>
+
+          <div class="closing-total-box">
+            <span>LUCRO LÍQUIDO DO DIA</span>
+            <strong id="closeProfitVal">R$ 0,00</strong>
+          </div>
+
+          <div class="form-actions" style="margin-top: 14px;">
+            <button type="button" onclick="copyClosingSummary()" class="btn btn-light-border" style="flex:1;">
+              📋 Copiar Resumo
+            </button>
+            <button type="button" onclick="closeClosingModal()" class="btn btn-primary">
+              Fechar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 4: DETALHES DE UM DIA DO HISTÓRICO -->
+    <div id="historyDetailModal" class="modal-overlay hidden" onclick="closeHistoryDetail()">
+      <div class="modal-box modal-box-scroll" onclick="event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h3 id="histDetailTitle">Detalhes do Dia</h3>
+            <p id="histDetailSubtitle">Entregas, diária e gastos salvos</p>
+          </div>
+          <button type="button" onclick="closeHistoryDetail()" class="close-modal-btn">✕</button>
+        </div>
+        <div id="histDetailBody" class="closing-body"></div>
+      </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="toast">
+      <span>✅</span>
+      <span id="toastMsg">Registrado</span>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
