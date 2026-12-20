@@ -6,11 +6,14 @@ const DEFAULT_FEES = {
   "Liga da Pizza": [7, 8, 10, 12, 15],
   "Pátio da Mansa": [5, 6, 7, 8, 10, 12, 15]
 };
+const DAILY_RATE_OPTIONS = {
+  "Liga da Pizza": [20, 40],
+  "Pátio da Mansa": [30]
+};
 
 let isOnline = navigator.onLine;
 let currentCompany = COMPANIES[0];
 let currentTab = "today";
-let deferredInstallPrompt = null;
 
 function createEmptyDay() {
   return { deliveries: [], expenses: [], dailyRate: 0 };
@@ -35,6 +38,22 @@ function createDefaultState() {
 
 let state = createDefaultState();
 
+function sanitizeDailyRate(companyName, value) {
+  const val = Number(value) || 0;
+  if (val === 0) return 0;
+  const allowed = DAILY_RATE_OPTIONS[companyName] || [20, 40];
+  return allowed.includes(val) ? val : 0;
+}
+
+function sanitizeAllDailyRates(targetState = state) {
+  COMPANIES.forEach(company => {
+    const day = targetState.todayByCompany?.[company];
+    if (day) {
+      day.dailyRate = sanitizeDailyRate(company, day.dailyRate);
+    }
+  });
+}
+
 function migrateFromLegacyIfNeeded(s) {
   try {
     const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
@@ -54,7 +73,7 @@ function migrateFromLegacyIfNeeded(s) {
       s.todayByCompany["Liga da Pizza"] = {
         deliveries: Array.isArray(legacy.deliveries) ? legacy.deliveries : [],
         expenses: Array.isArray(legacy.expenses) ? legacy.expenses : [],
-        dailyRate: Number(legacy.dailyRate) || 0
+        dailyRate: sanitizeDailyRate("Liga da Pizza", legacy.dailyRate)
       };
       s.historyByCompany["Liga da Pizza"] = Array.isArray(legacy.historyDays)
         ? legacy.historyDays
@@ -94,6 +113,7 @@ function loadState() {
   } catch (e) {}
 
   state = migrateFromLegacyIfNeeded(loaded);
+  sanitizeAllDailyRates(state);
   saveState();
 }
 
@@ -125,7 +145,7 @@ function parseBRLInput(str) {
 function getTotals(delivArr = todayData().deliveries, expArr = todayData().expenses, diariaVal = todayData().dailyRate) {
   const count = delivArr.length;
   const feesTotal = delivArr.reduce((acc, item) => acc + (Number(item.fee) || 0), 0);
-  const diaria = Number(diariaVal) || 0;
+  const diaria = sanitizeDailyRate(currentCompany, diariaVal);
   const gross = feesTotal + diaria;
   const totalExpenses = expArr.reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
   const profit = gross - totalExpenses;
@@ -165,13 +185,33 @@ function switchTab(tabName) {
   }
 }
 
-// ==========================================================
-// DIÁRIA DO DIA
-// ==========================================================
+function renderDiariaGrid() {
+  const grid = document.getElementById("diariaGrid");
+  if (!grid) return;
+
+  const currentRate = sanitizeDailyRate(currentCompany, todayData().dailyRate);
+  const options = DAILY_RATE_OPTIONS[currentCompany] || [20, 40];
+
+  grid.style.gridTemplateColumns = options.length === 1 ? "1fr" : "repeat(2, 1fr)";
+  grid.innerHTML = options.map(val => {
+    const activeClass = currentRate === val ? " active" : "";
+    return `
+      <button type="button" onclick="toggleDiaria(${val})" class="diaria-btn${activeClass}">
+        <span class="diaria-kicker">DIÁRIA</span>
+        <strong>${formatBRL(val)}</strong>
+      </button>
+    `;
+  }).join("");
+}
+
 function toggleDiaria(value) {
-  const val = Number(value) || 0;
+  const val = sanitizeDailyRate(currentCompany, value);
+  if (val === 0) return;
+
   const t = todayData();
-  if (t.dailyRate === val) {
+  const currentRate = sanitizeDailyRate(currentCompany, t.dailyRate);
+
+  if (currentRate === val) {
     t.dailyRate = 0;
     showToast("Diária removida do dia.");
   } else {
@@ -184,15 +224,12 @@ function toggleDiaria(value) {
 }
 
 function setDiaria(value) {
-  todayData().dailyRate = Number(value) || 0;
+  todayData().dailyRate = sanitizeDailyRate(currentCompany, value);
   saveState();
   renderAll();
   showToast("Diária zerada.");
 }
 
-// ==========================================================
-// TAXAS RÁPIDAS POR EMPRESA
-// ==========================================================
 function renderFeesGrid() {
   const grid = document.getElementById("presetsGrid");
   if (!grid) return;
@@ -228,11 +265,14 @@ function editCompanyFees() {
   showToast("Taxas atualizadas!");
 }
 
-// ==========================================================
-// RENDERIZAÇÃO PRINCIPAL (HOJE)
-// ==========================================================
 function renderAll() {
   const t = todayData();
+  const activeRate = sanitizeDailyRate(currentCompany, t.dailyRate);
+  if (activeRate !== t.dailyRate) {
+    t.dailyRate = activeRate;
+    saveState();
+  }
+
   const { count, feesTotal, diaria, gross, totalExpenses, profit } = getTotals();
 
   document.getElementById("headerCompanySubtitle").innerText = currentCompany;
@@ -250,11 +290,10 @@ function renderAll() {
 
   const statusEl = document.getElementById("diariaStatusText");
   const clearBtn = document.getElementById("clearDiariaBtn");
-  document.getElementById("btnDiaria20").classList.toggle("active", t.dailyRate === 20);
-  document.getElementById("btnDiaria40").classList.toggle("active", t.dailyRate === 40);
+  renderDiariaGrid();
 
-  if (t.dailyRate > 0) {
-    statusEl.innerText = `${formatBRL(t.dailyRate)} ativa`;
+  if (activeRate > 0) {
+    statusEl.innerText = `${formatBRL(activeRate)} ativa`;
     statusEl.className = "diaria-status active";
     clearBtn.classList.remove("hidden");
   } else {
@@ -318,9 +357,6 @@ function renderAll() {
   }).join("");
 }
 
-// ==========================================================
-// RENDERIZAÇÃO DO HISTÓRICO DE DIAS
-// ==========================================================
 function renderHistory() {
   const days = historyData();
   const totalDays = days.length;
@@ -445,9 +481,6 @@ function clearAllHistory() {
   showToast("Histórico apagado.");
 }
 
-// ==========================================================
-// ADICIONAR DIA ANTIGO + EXPORTAR / IMPORTAR BACKUP
-// ==========================================================
 function openAddOldDayModal() {
   document.getElementById("oldDayForm").reset();
   document.getElementById("oldDaySubtitle").innerText = `Salvar no histórico de ${currentCompany}`;
@@ -510,6 +543,7 @@ function importBackup() {
       throw new Error("Formato inválido");
     }
     state = parsed;
+    sanitizeAllDailyRates(state);
     saveState();
     renderAll();
     renderHistory();
@@ -519,9 +553,6 @@ function importBackup() {
   }
 }
 
-// ==========================================================
-// REGISTRAR ENTREGAS
-// ==========================================================
 function addDelivery(feeValue) {
   const fee = Number(feeValue) || 0;
   if (fee <= 0) return;
@@ -574,9 +605,6 @@ function deleteDelivery(uid) {
   showToast("Entrega removida.");
 }
 
-// ==========================================================
-// REGISTRAR GASTOS
-// ==========================================================
 function openExpenseModal() {
   document.getElementById("expenseForm").reset();
   document.getElementById("expenseModal").classList.remove("hidden");
@@ -628,9 +656,6 @@ function deleteExpense(uid) {
   showToast("Gasto removido.");
 }
 
-// ==========================================================
-// FECHAMENTO, SALVAR E ZERAR
-// ==========================================================
 function openClosingModal() {
   const { count, feesTotal, diaria, gross, totalExpenses, profit, avg } = getTotals();
   const dateStr = new Date().toLocaleDateString("pt-BR");
@@ -722,9 +747,6 @@ function resetDayDataWithoutSaving() {
   showToast("Dia zerado.");
 }
 
-// ==========================================================
-// PWA, REDE, SOM E TOAST
-// ==========================================================
 function applyNetworkUI() {
   const btn = document.getElementById("networkToggle");
   const text = document.getElementById("networkText");
