@@ -16,7 +16,7 @@
         <div class="brand-badge">🛵</div>
         <div>
           <h1 class="brand-title">Controle do Turno</h1>
-          <p class="brand-subtitle">Entregas, Taxas e Diária</p>
+          <p id="headerCompanySubtitle" class="brand-subtitle">Liga da Pizza</p>
         </div>
       </div>
 
@@ -27,6 +27,16 @@
         </button>
       </div>
     </header>
+
+    <!-- SELETOR DE EMPRESAS -->
+    <div class="company-bar" role="tablist" aria-label="Empresas">
+      <button type="button" class="company-btn active" data-company="Liga da Pizza" onclick="setCompany('Liga da Pizza')">
+        🍕 Liga da Pizza
+      </button>
+      <button type="button" class="company-btn" data-company="Pátio da Mansa" onclick="setCompany('Pátio da Mansa')">
+        🅿️ Pátio da Mansa
+      </button>
+    </div>
 
     <!-- BANNER OFFLINE -->
     <div id="offlineBanner" class="offline-banner hidden">
@@ -46,7 +56,7 @@
     <!-- ABA 1: HOJE -->
     <main id="todayView" class="main-content">
 
-      <!-- PLACAR PRINCIPAL: ENTREGAS, TAXAS, DIÁRIA E LUCRO LÍQUIDO -->
+      <!-- PLACAR PRINCIPAL -->
       <section class="summary-hero">
         <div class="summary-top-row">
           <div class="metric-box">
@@ -75,7 +85,7 @@
         </div>
       </section>
 
-      <!-- BLOCO DE DIÁRIA DO TURNO -->
+      <!-- DIÁRIA DO TURNO -->
       <section class="diaria-box">
         <div class="diaria-header">
           <div>
@@ -102,41 +112,17 @@
       <!-- ATALHOS DE 1 TOQUE PARA REGISTRAR ENTREGA -->
       <section class="quick-presets-box">
         <div class="presets-header">
-          <span class="presets-label">Registrar entrega (1 toque):</span>
-          <button type="button" onclick="openCustomFeeModal()" class="btn-custom-fee">
-            + Outro valor
-          </button>
+          <span id="presetsCompanyLabel" class="presets-label">Taxas — Liga da Pizza</span>
+          <div class="presets-header-actions">
+            <button type="button" onclick="editCompanyFees()" class="btn-edit-fees">✎ Editar taxas</button>
+            <button type="button" onclick="openCustomFeeModal()" class="btn-custom-fee">+ Outro valor</button>
+          </div>
         </div>
 
-        <div class="presets-grid">
-          <button type="button" onclick="addDelivery(7)" class="preset-btn">
-            <span class="preset-plus">+1</span>
-            <strong>R$ 7,00</strong>
-          </button>
-          <button type="button" onclick="addDelivery(8)" class="preset-btn">
-            <span class="preset-plus">+1</span>
-            <strong>R$ 8,00</strong>
-          </button>
-          <button type="button" onclick="addDelivery(10)" class="preset-btn">
-            <span class="preset-plus">+1</span>
-            <strong>R$ 10,00</strong>
-          </button>
-          <button type="button" onclick="addDelivery(12)" class="preset-btn">
-            <span class="preset-plus">+1</span>
-            <strong>R$ 12,00</strong>
-          </button>
-          <button type="button" onclick="addDelivery(15)" class="preset-btn">
-            <span class="preset-plus">+1</span>
-            <strong>R$ 15,00</strong>
-          </button>
-          <button type="button" onclick="openCustomFeeModal()" class="preset-btn preset-btn-other">
-            <span class="preset-plus">✎</span>
-            <strong>Outro</strong>
-          </button>
-        </div>
+        <div id="presetsGrid" class="presets-grid"></div>
       </section>
 
-      <!-- AÇÕES DO DIA: FECHAMENTO E SALVAR NO HISTÓRICO -->
+      <!-- AÇÕES DO DIA -->
       <section class="closing-bar actions-2-col">
         <button type="button" onclick="openClosingModal()" class="btn btn-dark">
           📊 Fechamento
@@ -146,10 +132,10 @@
         </button>
       </section>
 
-      <!-- LISTA DE GASTOS DO DIA (SE HOUVER) -->
+      <!-- LISTA DE GASTOS DO DIA -->
       <section id="expensesSection" class="list-section hidden">
         <div class="section-header">
-          <h2 class="section-title">Gastos do Dia (Combustível / Outros)</h2>
+          <h2 class="section-title">Gastos do Dia</h2>
           <button type="button" onclick="openExpenseModal()" class="link-action-btn">+ Adicionar</button>
         </div>
         <div id="expensesList" class="card-list"></div>
@@ -158,7 +144,7 @@
       <!-- LISTA DE ENTREGAS DO DIA -->
       <section class="list-section">
         <div class="section-header">
-          <h2 class="section-title">Entregas de Hoje</h2>
+          <h2 id="deliveriesTitle" class="section-title">Entregas de Hoje</h2>
           <button type="button" onclick="resetDayDataWithoutSaving()" class="reset-link-btn">🗑️ Zerar sem salvar</button>
         </div>
 
@@ -170,7 +156,7 @@
     <!-- ABA 2: HISTÓRICO DE DIAS -->
     <main id="historyView" class="main-content hidden">
       <section class="history-summary-card">
-        <span class="history-kicker">ACUMULADO NO HISTÓRICO</span>
+        <span id="histKickerLabel" class="history-kicker">ACUMULADO — LIGA DA PIZZA</span>
         <div class="history-kpis">
           <div>
             <small>Dias salvos</small>
@@ -187,8 +173,14 @@
         </div>
       </section>
 
+      <div class="history-actions-row">
+        <button type="button" onclick="openAddOldDayModal()" class="btn-secondary">+ Dia antigo</button>
+        <button type="button" onclick="exportBackup()" class="btn-secondary">Exportar</button>
+        <button type="button" onclick="importBackup()" class="btn-secondary">Importar</button>
+      </div>
+
       <div class="section-header">
-        <h2 class="section-title">Dias Anteriores</h2>
+        <h2 id="historyTitle" class="section-title">Dias Anteriores</h2>
         <button type="button" onclick="clearAllHistory()" class="reset-link-btn">🗑️ Limpar histórico</button>
       </div>
 
@@ -201,7 +193,7 @@
         <div class="modal-header">
           <div>
             <h3>Registrar Taxa de Entrega</h3>
-            <p>Digite o valor da taxa para somar no dia</p>
+            <p id="customFeeSubtitle">Digite o valor da taxa para somar no dia</p>
           </div>
           <button type="button" onclick="closeCustomFeeModal()" class="close-modal-btn">✕</button>
         </div>
@@ -209,13 +201,7 @@
         <form id="customFeeForm" onsubmit="submitCustomFee(event)" class="quick-form">
           <div class="form-group">
             <label for="customFeeInput">Valor da Taxa (R$) *</label>
-            <input
-              type="text"
-              id="customFeeInput"
-              inputmode="decimal"
-              required
-              placeholder="Ex: 14,00"
-            />
+            <input type="text" id="customFeeInput" inputmode="decimal" required placeholder="Ex: 14,00" />
           </div>
 
           <div class="form-actions">
@@ -240,13 +226,7 @@
         <form id="expenseForm" onsubmit="submitExpense(event)" class="quick-form">
           <div class="form-group">
             <label for="expenseAmountInput">Valor do Gasto (R$) *</label>
-            <input
-              type="text"
-              id="expenseAmountInput"
-              inputmode="decimal"
-              required
-              placeholder="Ex: 25,00"
-            />
+            <input type="text" id="expenseAmountInput" inputmode="decimal" required placeholder="Ex: 25,00" />
           </div>
 
           <div class="modal-presets">
@@ -257,11 +237,7 @@
 
           <div class="form-group">
             <label for="expenseDescInput">Descrição (opcional)</label>
-            <input
-              type="text"
-              id="expenseDescInput"
-              placeholder="Ex: Gasolina"
-            />
+            <input type="text" id="expenseDescInput" placeholder="Ex: Gasolina" />
           </div>
 
           <div class="form-actions">
@@ -337,6 +313,46 @@
           <button type="button" onclick="closeHistoryDetail()" class="close-modal-btn">✕</button>
         </div>
         <div id="histDetailBody" class="closing-body"></div>
+      </div>
+    </div>
+
+    <!-- MODAL 5: ADICIONAR DIA ANTIGO -->
+    <div id="oldDayModal" class="modal-overlay hidden" onclick="closeAddOldDayModal()">
+      <div class="modal-box" onclick="event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h3>Adicionar Dia Antigo</h3>
+            <p id="oldDaySubtitle">Salvar no histórico</p>
+          </div>
+          <button type="button" onclick="closeAddOldDayModal()" class="close-modal-btn">✕</button>
+        </div>
+
+        <form id="oldDayForm" onsubmit="submitOldDay(event)" class="quick-form">
+          <div class="form-group">
+            <label for="oldDayDate">Data (DD/MM/AAAA) *</label>
+            <input type="text" id="oldDayDate" required placeholder="Ex: 20/12/2026" />
+          </div>
+          <div class="form-group">
+            <label for="oldDayCount">Qtd. de entregas *</label>
+            <input type="number" id="oldDayCount" min="0" required placeholder="Ex: 14" />
+          </div>
+          <div class="form-group">
+            <label for="oldDayFees">Total em taxas (R$) *</label>
+            <input type="text" id="oldDayFees" inputmode="decimal" required placeholder="Ex: 161,00" />
+          </div>
+          <div class="form-group">
+            <label for="oldDayDiaria">Diária (R$)</label>
+            <input type="text" id="oldDayDiaria" inputmode="decimal" placeholder="Ex: 40,00" />
+          </div>
+          <div class="form-group">
+            <label for="oldDayExpenses">Gastos (R$)</label>
+            <input type="text" id="oldDayExpenses" inputmode="decimal" placeholder="Ex: 9,00" />
+          </div>
+          <div class="form-actions">
+            <button type="button" onclick="closeAddOldDayModal()" class="btn btn-call">Cancelar</button>
+            <button type="submit" class="btn btn-primary" style="flex:1;">✅ Salvar Dia</button>
+          </div>
+        </form>
       </div>
     </div>
 
