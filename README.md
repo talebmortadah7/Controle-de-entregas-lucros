@@ -1,3 +1,11 @@
-# Controle de Entregas e Lucro
+# Controle do Turno
 
-Aplicativo PWA leve e offline para contar entregas feitas, somar taxas, marcar a diária do turno (R$ 20 ou R$ 40), descontar gastos, calcular lucro líquido e consultar o histórico dos dias anteriores.
+Aplicativo web instalável (PWA) para acompanhar entregas, taxas, diária, gastos e lucro líquido diário de forma separada para **Liga da Pizza** e **Pátio da Mansa**.
+
+O app permite:
+- Alternar entre as duas empresas mantendo entregas, diária, gastos, atalhos de taxa e histórico independentes.
+- Registrar entregas com 1 toque usando as taxas de cada empresa (ou editar os valores e lançar taxas avulsas).
+- Selecionar a diária do turno (R$ 20,00 ou R$ 40,00) e descontar gastos do dia para calcular o lucro líquido.
+- Ver o fechamento do dia, copiar o resumo e salvar os turnos encerrados no histórico.
+- Adicionar dias antigos manualmente, exportar/importar backup em JSON e continuar usando offline no navegador.
+- Migrar automaticamente os dados antigos da versão anterior para a **Liga da Pizza** na primeira abertura.
