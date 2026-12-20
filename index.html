@@ -97,16 +97,7 @@
           </button>
         </div>
 
-        <div class="diaria-grid">
-          <button type="button" id="btnDiaria20" onclick="toggleDiaria(20)" class="diaria-btn">
-            <span class="diaria-kicker">DIÁRIA</span>
-            <strong>R$ 20,00</strong>
-          </button>
-          <button type="button" id="btnDiaria40" onclick="toggleDiaria(40)" class="diaria-btn">
-            <span class="diaria-kicker">DIÁRIA</span>
-            <strong>R$ 40,00</strong>
-          </button>
-        </div>
+        <div id="diariaGrid" class="diaria-grid"></div>
       </section>
 
       <!-- ATALHOS DE 1 TOQUE PARA REGISTRAR ENTREGA -->
@@ -342,7 +333,7 @@
           </div>
           <div class="form-group">
             <label for="oldDayDiaria">Diária (R$)</label>
-            <input type="text" id="oldDayDiaria" inputmode="decimal" placeholder="Ex: 40,00" />
+            <input type="text" id="oldDayDiaria" inputmode="decimal" placeholder="Ex: 30,00" />
           </div>
           <div class="form-group">
             <label for="oldDayExpenses">Gastos (R$)</label>
