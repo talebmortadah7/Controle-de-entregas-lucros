@@ -1,4 +1,4 @@
-const CACHE_NAME = "controle-turno-separado-v5";
+const CACHE_NAME = "controle-turno-separado-v6";
 const ASSETS = [
   "./",
   "./index.html",
