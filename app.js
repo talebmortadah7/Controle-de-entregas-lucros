@@ -1,34 +1,112 @@
-const STORAGE_KEY = "controle_entregas_lucro_v4";
+const LEGACY_STORAGE_KEY = "controle_entregas_lucro_v4";
+const STORAGE_KEY = "controle_turno_separado_v5";
+
+const COMPANIES = ["Liga da Pizza", "Pátio da Mansa"];
+const DEFAULT_FEES = {
+  "Liga da Pizza": [7, 8, 10, 12, 15],
+  "Pátio da Mansa": [5, 6, 7, 8, 10, 12, 15]
+};
 
 let isOnline = navigator.onLine;
-let deliveries = [];
-let expenses = [];
-let dailyRate = 0; // Diária do dia: 0, 20 ou 40
-let historyDays = [];
+let currentCompany = COMPANIES[0];
 let currentTab = "today";
 let deferredInstallPrompt = null;
 
+function createEmptyDay() {
+  return { deliveries: [], expenses: [], dailyRate: 0 };
+}
+
+function createDefaultState() {
+  return {
+    todayByCompany: {
+      "Liga da Pizza": createEmptyDay(),
+      "Pátio da Mansa": createEmptyDay()
+    },
+    historyByCompany: {
+      "Liga da Pizza": [],
+      "Pátio da Mansa": []
+    },
+    feesByCompany: {
+      "Liga da Pizza": [...DEFAULT_FEES["Liga da Pizza"]],
+      "Pátio da Mansa": [...DEFAULT_FEES["Pátio da Mansa"]]
+    }
+  };
+}
+
+let state = createDefaultState();
+
+function migrateFromLegacyIfNeeded(s) {
+  try {
+    const rawLegacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!rawLegacy) return s;
+
+    const legacy = JSON.parse(rawLegacy);
+    const ligaToday = s.todayByCompany["Liga da Pizza"];
+    const ligaHist = s.historyByCompany["Liga da Pizza"];
+
+    const hasNewData =
+      ligaToday.deliveries.length > 0 ||
+      ligaToday.expenses.length > 0 ||
+      ligaToday.dailyRate > 0 ||
+      ligaHist.length > 0;
+
+    if (!hasNewData && legacy) {
+      s.todayByCompany["Liga da Pizza"] = {
+        deliveries: Array.isArray(legacy.deliveries) ? legacy.deliveries : [],
+        expenses: Array.isArray(legacy.expenses) ? legacy.expenses : [],
+        dailyRate: Number(legacy.dailyRate) || 0
+      };
+      s.historyByCompany["Liga da Pizza"] = Array.isArray(legacy.historyDays)
+        ? legacy.historyDays
+        : [];
+    }
+  } catch (e) {}
+  return s;
+}
+
 function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ deliveries, expenses, dailyRate, historyDays }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (e) {}
 }
 
 function loadState() {
+  let loaded = createDefaultState();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const data = JSON.parse(raw);
-    deliveries = Array.isArray(data.deliveries) ? data.deliveries : [];
-    expenses = Array.isArray(data.expenses) ? data.expenses : [];
-    dailyRate = Number(data.dailyRate) || 0;
-    historyDays = Array.isArray(data.historyDays) ? data.historyDays : [];
-  } catch (e) {
-    deliveries = [];
-    expenses = [];
-    dailyRate = 0;
-    historyDays = [];
-  }
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      loaded = {
+        todayByCompany: {
+          "Liga da Pizza": parsed.todayByCompany?.["Liga da Pizza"] || createEmptyDay(),
+          "Pátio da Mansa": parsed.todayByCompany?.["Pátio da Mansa"] || createEmptyDay()
+        },
+        historyByCompany: {
+          "Liga da Pizza": Array.isArray(parsed.historyByCompany?.["Liga da Pizza"]) ? parsed.historyByCompany["Liga da Pizza"] : [],
+          "Pátio da Mansa": Array.isArray(parsed.historyByCompany?.["Pátio da Mansa"]) ? parsed.historyByCompany["Pátio da Mansa"] : []
+        },
+        feesByCompany: {
+          "Liga da Pizza": Array.isArray(parsed.feesByCompany?.["Liga da Pizza"]) ? parsed.feesByCompany["Liga da Pizza"] : [...DEFAULT_FEES["Liga da Pizza"]],
+          "Pátio da Mansa": Array.isArray(parsed.feesByCompany?.["Pátio da Mansa"]) ? parsed.feesByCompany["Pátio da Mansa"] : [...DEFAULT_FEES["Pátio da Mansa"]]
+        }
+      };
+    }
+  } catch (e) {}
+
+  state = migrateFromLegacyIfNeeded(loaded);
+  saveState();
+}
+
+function todayData() {
+  return state.todayByCompany[currentCompany];
+}
+
+function historyData() {
+  return state.historyByCompany[currentCompany];
+}
+
+function feesData() {
+  return state.feesByCompany[currentCompany] || DEFAULT_FEES[currentCompany];
 }
 
 function formatBRL(val) {
@@ -44,7 +122,7 @@ function parseBRLInput(str) {
   return isNaN(num) ? 0 : num;
 }
 
-function getTotals(delivArr = deliveries, expArr = expenses, diariaVal = dailyRate) {
+function getTotals(delivArr = todayData().deliveries, expArr = todayData().expenses, diariaVal = todayData().dailyRate) {
   const count = delivArr.length;
   const feesTotal = delivArr.reduce((acc, item) => acc + (Number(item.fee) || 0), 0);
   const diaria = Number(diariaVal) || 0;
@@ -53,6 +131,16 @@ function getTotals(delivArr = deliveries, expArr = expenses, diariaVal = dailyRa
   const profit = gross - totalExpenses;
   const avg = count > 0 ? feesTotal / count : 0;
   return { count, feesTotal, diaria, gross, totalExpenses, profit, avg };
+}
+
+function setCompany(companyName) {
+  if (!COMPANIES.includes(companyName)) return;
+  currentCompany = companyName;
+  document.querySelectorAll(".company-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.company === companyName);
+  });
+  renderAll();
+  if (currentTab === "history") renderHistory();
 }
 
 function switchTab(tabName) {
@@ -78,15 +166,16 @@ function switchTab(tabName) {
 }
 
 // ==========================================================
-// DIÁRIA DO DIA (R$ 20 OU R$ 40)
+// DIÁRIA DO DIA
 // ==========================================================
 function toggleDiaria(value) {
   const val = Number(value) || 0;
-  if (dailyRate === val) {
-    dailyRate = 0;
+  const t = todayData();
+  if (t.dailyRate === val) {
+    t.dailyRate = 0;
     showToast("Diária removida do dia.");
   } else {
-    dailyRate = val;
+    t.dailyRate = val;
     triggerBeep();
     showToast(`Diária de ${formatBRL(val)} ativada!`);
   }
@@ -95,17 +184,60 @@ function toggleDiaria(value) {
 }
 
 function setDiaria(value) {
-  dailyRate = Number(value) || 0;
+  todayData().dailyRate = Number(value) || 0;
   saveState();
   renderAll();
   showToast("Diária zerada.");
 }
 
 // ==========================================================
+// TAXAS RÁPIDAS POR EMPRESA
+// ==========================================================
+function renderFeesGrid() {
+  const grid = document.getElementById("presetsGrid");
+  if (!grid) return;
+  const fees = feesData();
+  grid.innerHTML =
+    fees.map(fee => `
+      <button type="button" onclick="addDelivery(${fee})" class="preset-btn">
+        <span class="preset-plus">+1</span>
+        <strong>${formatBRL(fee)}</strong>
+      </button>
+    `).join("") +
+    `<button type="button" onclick="openCustomFeeModal()" class="preset-btn preset-btn-other">
+      <span class="preset-plus">✎</span>
+      <strong>Outro</strong>
+    </button>`;
+}
+
+function editCompanyFees() {
+  const current = feesData().join(", ");
+  const raw = prompt(`Digite as taxas de ${currentCompany} separadas por vírgula:`, current);
+  if (!raw) return;
+  const parsed = raw
+    .split(",")
+    .map(v => parseBRLInput(v))
+    .filter(n => n > 0);
+  if (!parsed.length) {
+    showToast("Informe valores válidos.");
+    return;
+  }
+  state.feesByCompany[currentCompany] = parsed;
+  saveState();
+  renderFeesGrid();
+  showToast("Taxas atualizadas!");
+}
+
+// ==========================================================
 // RENDERIZAÇÃO PRINCIPAL (HOJE)
 // ==========================================================
 function renderAll() {
+  const t = todayData();
   const { count, feesTotal, diaria, gross, totalExpenses, profit } = getTotals();
+
+  document.getElementById("headerCompanySubtitle").innerText = currentCompany;
+  document.getElementById("presetsCompanyLabel").innerText = `Taxas — ${currentCompany}`;
+  document.getElementById("deliveriesTitle").innerText = `Entregas de Hoje — ${currentCompany}`;
 
   document.getElementById("totalCountDisplay").innerText = String(count);
   document.getElementById("totalGrossDisplay").innerText = formatBRL(gross);
@@ -118,14 +250,11 @@ function renderAll() {
 
   const statusEl = document.getElementById("diariaStatusText");
   const clearBtn = document.getElementById("clearDiariaBtn");
-  const btn20 = document.getElementById("btnDiaria20");
-  const btn40 = document.getElementById("btnDiaria40");
+  document.getElementById("btnDiaria20").classList.toggle("active", t.dailyRate === 20);
+  document.getElementById("btnDiaria40").classList.toggle("active", t.dailyRate === 40);
 
-  btn20.classList.toggle("active", dailyRate === 20);
-  btn40.classList.toggle("active", dailyRate === 40);
-
-  if (dailyRate > 0) {
-    statusEl.innerText = `${formatBRL(dailyRate)} ativa`;
+  if (t.dailyRate > 0) {
+    statusEl.innerText = `${formatBRL(t.dailyRate)} ativa`;
     statusEl.className = "diaria-status active";
     clearBtn.classList.remove("hidden");
   } else {
@@ -134,16 +263,17 @@ function renderAll() {
     clearBtn.classList.add("hidden");
   }
 
+  renderFeesGrid();
+
   const expSection = document.getElementById("expensesSection");
   const expList = document.getElementById("expensesList");
-
-  if (expenses.length === 0) {
+  if (t.expenses.length === 0) {
     expSection.classList.add("hidden");
     expList.innerHTML = "";
   } else {
     expSection.classList.remove("hidden");
-    expList.innerHTML = expenses.map(item => `
-      <article class="delivery-row-card expense-row-card">
+    expList.innerHTML = t.expenses.map(item => `
+      <article class="delivery-row-card">
         <div class="row-left">
           <div class="row-top-line">
             <span class="expense-pill">GASTO</span>
@@ -152,28 +282,25 @@ function renderAll() {
         </div>
         <div class="row-right">
           <strong class="row-expense">- ${formatBRL(item.amount)}</strong>
-          <button type="button" onclick="deleteExpense('${item.uid}')" class="mini-btn mini-btn-del" title="Remover gasto">
-            ✕
-          </button>
+          <button type="button" onclick="deleteExpense('${item.uid}')" class="mini-btn mini-btn-del">✕</button>
         </div>
       </article>
     `).join("");
   }
 
   const listEl = document.getElementById("deliveriesList");
-
-  if (deliveries.length === 0) {
+  if (t.deliveries.length === 0) {
     listEl.innerHTML = `
       <div class="empty-state">
-        <strong>Nenhuma entrega registrada hoje</strong>
+        <strong>Nenhuma entrega registrada hoje em ${currentCompany}</strong>
         <p style="margin-top:6px;">Toque no valor da taxa acima sempre que finalizar uma entrega.</p>
       </div>
     `;
     return;
   }
 
-  listEl.innerHTML = deliveries.map((item, idx) => {
-    const numSeq = deliveries.length - idx;
+  listEl.innerHTML = t.deliveries.map((item, idx) => {
+    const numSeq = t.deliveries.length - idx;
     return `
       <article class="delivery-row-card">
         <div class="row-left">
@@ -182,12 +309,9 @@ function renderAll() {
             <span class="time-text">às ${item.time}</span>
           </div>
         </div>
-
         <div class="row-right">
           <strong class="row-fee">+ ${formatBRL(item.fee)}</strong>
-          <button type="button" onclick="deleteDelivery('${item.uid}')" class="mini-btn mini-btn-del" title="Remover entrega">
-            ✕
-          </button>
+          <button type="button" onclick="deleteDelivery('${item.uid}')" class="mini-btn mini-btn-del">✕</button>
         </div>
       </article>
     `;
@@ -198,28 +322,32 @@ function renderAll() {
 // RENDERIZAÇÃO DO HISTÓRICO DE DIAS
 // ==========================================================
 function renderHistory() {
-  const totalDays = historyDays.length;
-  const totalDeliv = historyDays.reduce((acc, d) => acc + (Number(d.count) || 0), 0);
-  const totalProfit = historyDays.reduce((acc, d) => acc + (Number(d.profit) || 0), 0);
+  const days = historyData();
+  const totalDays = days.length;
+  const totalDeliv = days.reduce((acc, d) => acc + (Number(d.count) || 0), 0);
+  const totalProfit = days.reduce((acc, d) => acc + (Number(d.profit) || 0), 0);
 
+  document.getElementById("histKickerLabel").innerText = `ACUMULADO — ${currentCompany.toUpperCase()}`;
+  document.getElementById("historyTitle").innerText = `Dias Anteriores — ${currentCompany}`;
   document.getElementById("histDaysCount").innerText = String(totalDays);
   document.getElementById("histDeliveriesCount").innerText = String(totalDeliv);
+
   const histProfitEl = document.getElementById("histTotalProfit");
   histProfitEl.innerText = formatBRL(totalProfit);
   histProfitEl.className = totalProfit < 0 ? "text-red-light" : "text-green";
 
   const listEl = document.getElementById("historyList");
-  if (historyDays.length === 0) {
+  if (days.length === 0) {
     listEl.innerHTML = `
       <div class="empty-state">
-        <strong>Nenhum dia salvo no histórico ainda</strong>
-        <p style="margin-top:6px;">Ao encerrar um turno, clique em <strong>Salvar e Zerar Dia</strong> para guardar o resumo aqui.</p>
+        <strong>Nenhum dia salvo em ${currentCompany} ainda</strong>
+        <p style="margin-top:6px;">Ao encerrar um turno, clique em <strong>Salvar e Zerar Dia</strong>.</p>
       </div>
     `;
     return;
   }
 
-  listEl.innerHTML = historyDays.map(day => {
+  listEl.innerHTML = days.map(day => {
     const profitColor = Number(day.profit) < 0 ? "text-red" : "row-fee";
     const diariaVal = Number(day.diaria) || 0;
     const diariaBadge = diariaVal > 0 ? `<span class="diaria-pill">Diária ${formatBRL(diariaVal)}</span>` : "";
@@ -229,7 +357,7 @@ function renderHistory() {
       <article class="history-day-card" onclick="openHistoryDetail('${day.id}')">
         <div class="history-day-top">
           <div>
-            <div class="history-title-line">
+            <div>
               <strong class="history-date">${day.dateLabel}</strong>
               ${diariaBadge}
             </div>
@@ -242,9 +370,7 @@ function renderHistory() {
         </div>
         <div class="history-day-foot">
           <span>Bruto: ${formatBRL(day.gross)} • Gastos: ${formatBRL(day.totalExpenses)}</span>
-          <button type="button" onclick="event.stopPropagation(); deleteHistoryDay('${day.id}')" class="mini-btn mini-btn-del" title="Excluir dia do histórico">
-            ✕
-          </button>
+          <button type="button" onclick="event.stopPropagation(); deleteHistoryDay('${day.id}')" class="mini-btn mini-btn-del">✕</button>
         </div>
       </article>
     `;
@@ -252,14 +378,14 @@ function renderHistory() {
 }
 
 function openHistoryDetail(dayId) {
-  const day = historyDays.find(d => d.id === dayId);
+  const day = historyData().find(d => d.id === dayId);
   if (!day) return;
 
   const diariaVal = Number(day.diaria) || 0;
   const feesVal = day.feesTotal !== undefined ? day.feesTotal : day.gross;
 
-  document.getElementById("histDetailTitle").innerText = `Dia ${day.dateLabel}`;
-  document.getElementById("histDetailSubtitle").innerText = `Encerrado às ${day.closedAt}`;
+  document.getElementById("histDetailTitle").innerText = `${day.dateLabel} — ${currentCompany}`;
+  document.getElementById("histDetailSubtitle").innerText = `Encerrado às ${day.closedAt || "--:--"}`;
 
   const deliveriesHtml = (day.deliveries && day.deliveries.length > 0)
     ? day.deliveries.slice().reverse().map((item, idx) => `
@@ -268,7 +394,7 @@ function openHistoryDetail(dayId) {
           <strong class="row-fee">+ ${formatBRL(item.fee)}</strong>
         </div>
       `).join("")
-    : `<p class="detail-empty">Sem entregas registradas.</p>`;
+    : `<p class="detail-empty">Sem detalhes individuais de entregas.</p>`;
 
   const expensesHtml = (day.expenses && day.expenses.length > 0)
     ? day.expenses.map(exp => `
@@ -280,36 +406,13 @@ function openHistoryDetail(dayId) {
     : `<p class="detail-empty">Nenhum gasto lançado nesse dia.</p>`;
 
   document.getElementById("histDetailBody").innerHTML = `
-    <div class="closing-row">
-      <span>Entregas feitas</span>
-      <strong>${day.count}</strong>
-    </div>
-    <div class="closing-row">
-      <span>Total em taxas</span>
-      <strong class="text-blue-dark">${formatBRL(feesVal)}</strong>
-    </div>
-    <div class="closing-row">
-      <span>(+) Diária do dia</span>
-      <strong class="text-blue-dark">${formatBRL(diariaVal)}</strong>
-    </div>
-    <div class="closing-row">
-      <span>(-) Gastos do dia</span>
-      <strong class="text-red">${formatBRL(day.totalExpenses)}</strong>
-    </div>
-    <div class="closing-total-box">
-      <span>LUCRO LÍQUIDO</span>
-      <strong>${formatBRL(day.profit)}</strong>
-    </div>
-
-    <div class="detail-block">
-      <h4>Entregas</h4>
-      ${deliveriesHtml}
-    </div>
-
-    <div class="detail-block">
-      <h4>Gastos</h4>
-      ${expensesHtml}
-    </div>
+    <div class="closing-row"><span>Entregas feitas</span><strong>${day.count}</strong></div>
+    <div class="closing-row"><span>Total em taxas</span><strong class="text-blue-dark">${formatBRL(feesVal)}</strong></div>
+    <div class="closing-row"><span>(+) Diária do dia</span><strong class="text-blue-dark">${formatBRL(diariaVal)}</strong></div>
+    <div class="closing-row"><span>(-) Gastos do dia</span><strong class="text-red">${formatBRL(day.totalExpenses)}</strong></div>
+    <div class="closing-total-box"><span>LUCRO LÍQUIDO</span><strong>${formatBRL(day.profit)}</strong></div>
+    <div class="detail-block"><h4>Entregas</h4>${deliveriesHtml}</div>
+    <div class="detail-block"><h4>Gastos</h4>${expensesHtml}</div>
   `;
 
   document.getElementById("historyDetailModal").classList.remove("hidden");
@@ -320,25 +423,100 @@ function closeHistoryDetail() {
 }
 
 function deleteHistoryDay(dayId) {
-  const idx = historyDays.findIndex(d => d.id === dayId);
+  const days = historyData();
+  const idx = days.findIndex(d => d.id === dayId);
   if (idx === -1) return;
-  if (!confirm("Remover este dia do histórico?")) return;
-  historyDays.splice(idx, 1);
+  if (!confirm(`Remover este dia do histórico de ${currentCompany}?`)) return;
+  days.splice(idx, 1);
   saveState();
   renderHistory();
-  showToast("Dia removido do histórico.");
+  showToast("Dia removido.");
 }
 
 function clearAllHistory() {
-  if (historyDays.length === 0) {
+  if (historyData().length === 0) {
     showToast("O histórico já está vazio.");
     return;
   }
-  if (!confirm("Apagar todo o histórico de dias anteriores?")) return;
-  historyDays = [];
+  if (!confirm(`Apagar todo o histórico de ${currentCompany}?`)) return;
+  state.historyByCompany[currentCompany] = [];
   saveState();
   renderHistory();
   showToast("Histórico apagado.");
+}
+
+// ==========================================================
+// ADICIONAR DIA ANTIGO + EXPORTAR / IMPORTAR BACKUP
+// ==========================================================
+function openAddOldDayModal() {
+  document.getElementById("oldDayForm").reset();
+  document.getElementById("oldDaySubtitle").innerText = `Salvar no histórico de ${currentCompany}`;
+  document.getElementById("oldDayModal").classList.remove("hidden");
+}
+
+function closeAddOldDayModal() {
+  document.getElementById("oldDayModal").classList.add("hidden");
+}
+
+function submitOldDay(event) {
+  event.preventDefault();
+  const dateLabel = document.getElementById("oldDayDate").value.trim();
+  const count = Number(document.getElementById("oldDayCount").value) || 0;
+  const feesTotal = parseBRLInput(document.getElementById("oldDayFees").value);
+  const diaria = parseBRLInput(document.getElementById("oldDayDiaria").value);
+  const totalExpenses = parseBRLInput(document.getElementById("oldDayExpenses").value);
+  const gross = feesTotal + diaria;
+  const profit = gross - totalExpenses;
+  const avg = count > 0 ? feesTotal / count : 0;
+
+  historyData().unshift({
+    id: String(Date.now()),
+    dateLabel,
+    closedAt: "Manual",
+    count,
+    feesTotal,
+    diaria,
+    gross,
+    totalExpenses,
+    profit,
+    avg,
+    deliveries: [],
+    expenses: []
+  });
+
+  saveState();
+  closeAddOldDayModal();
+  renderHistory();
+  showToast("Dia adicionado ao histórico!");
+}
+
+function exportBackup() {
+  const json = JSON.stringify(state, null, 2);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(json)
+      .then(() => showToast("Backup JSON copiado!"))
+      .catch(() => prompt("Copie seu backup JSON:", json));
+  } else {
+    prompt("Copie seu backup JSON:", json);
+  }
+}
+
+function importBackup() {
+  const raw = prompt("Cole aqui o backup JSON:");
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed.todayByCompany || !parsed.historyByCompany) {
+      throw new Error("Formato inválido");
+    }
+    state = parsed;
+    saveState();
+    renderAll();
+    renderHistory();
+    showToast("Backup importado com sucesso!");
+  } catch (e) {
+    showToast("JSON inválido.");
+  }
 }
 
 // ==========================================================
@@ -351,7 +529,7 @@ function addDelivery(feeValue) {
   const now = new Date();
   const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
-  deliveries.unshift({
+  todayData().deliveries.unshift({
     uid: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
     time: timeStr,
     fee
@@ -365,10 +543,9 @@ function addDelivery(feeValue) {
 
 function openCustomFeeModal() {
   document.getElementById("customFeeForm").reset();
+  document.getElementById("customFeeSubtitle").innerText = `Registrar em ${currentCompany}`;
   document.getElementById("customFeeModal").classList.remove("hidden");
-  setTimeout(() => {
-    document.getElementById("customFeeInput").focus();
-  }, 80);
+  setTimeout(() => document.getElementById("customFeeInput").focus(), 80);
 }
 
 function closeCustomFeeModal() {
@@ -387,24 +564,23 @@ function submitCustomFee(event) {
 }
 
 function deleteDelivery(uid) {
-  const idx = deliveries.findIndex(d => d.uid === uid);
+  const arr = todayData().deliveries;
+  const idx = arr.findIndex(d => d.uid === uid);
   if (idx === -1) return;
   if (!confirm("Remover esta entrega da contagem?")) return;
-  deliveries.splice(idx, 1);
+  arr.splice(idx, 1);
   saveState();
   renderAll();
   showToast("Entrega removida.");
 }
 
 // ==========================================================
-// REGISTRAR GASTOS DO DIA
+// REGISTRAR GASTOS
 // ==========================================================
 function openExpenseModal() {
   document.getElementById("expenseForm").reset();
   document.getElementById("expenseModal").classList.remove("hidden");
-  setTimeout(() => {
-    document.getElementById("expenseAmountInput").focus();
-  }, 80);
+  setTimeout(() => document.getElementById("expenseAmountInput").focus(), 80);
 }
 
 function closeExpenseModal() {
@@ -428,7 +604,7 @@ function submitExpense(event) {
   const now = new Date();
   const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
-  expenses.unshift({
+  todayData().expenses.unshift({
     uid: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
     time: timeStr,
     amount,
@@ -442,24 +618,24 @@ function submitExpense(event) {
 }
 
 function deleteExpense(uid) {
-  const idx = expenses.findIndex(e => e.uid === uid);
+  const arr = todayData().expenses;
+  const idx = arr.findIndex(e => e.uid === uid);
   if (idx === -1) return;
   if (!confirm("Remover este gasto?")) return;
-  expenses.splice(idx, 1);
+  arr.splice(idx, 1);
   saveState();
   renderAll();
   showToast("Gasto removido.");
 }
 
 // ==========================================================
-// FECHAMENTO, SALVAR NO HISTÓRICO E ZERAR
+// FECHAMENTO, SALVAR E ZERAR
 // ==========================================================
 function openClosingModal() {
   const { count, feesTotal, diaria, gross, totalExpenses, profit, avg } = getTotals();
-  const now = new Date();
-  const dateStr = now.toLocaleDateString("pt-BR");
+  const dateStr = new Date().toLocaleDateString("pt-BR");
 
-  document.getElementById("closingDateText").innerText = `Resumo de ${dateStr}`;
+  document.getElementById("closingDateText").innerText = `${currentCompany} • ${dateStr}`;
   document.getElementById("closeCountVal").innerText = `${count} ${count === 1 ? "entrega" : "entregas"}`;
   document.getElementById("closeFeesVal").innerText = formatBRL(feesTotal);
   document.getElementById("closeDiariaVal").innerText = formatBRL(diaria);
@@ -480,7 +656,7 @@ function copyClosingSummary() {
   const dateStr = new Date().toLocaleDateString("pt-BR");
 
   const text = [
-    `📊 *Fechamento das Entregas (${dateStr})*`,
+    `📊 *Fechamento — ${currentCompany} (${dateStr})*`,
     `• Entregas feitas: ${count}`,
     `• Total em taxas: ${formatBRL(feesTotal)}`,
     `• Diária do dia: ${formatBRL(diaria)}`,
@@ -500,18 +676,19 @@ function copyClosingSummary() {
 }
 
 function archiveAndResetDay() {
-  if (deliveries.length === 0 && expenses.length === 0 && dailyRate === 0) {
+  const t = todayData();
+  if (t.deliveries.length === 0 && t.expenses.length === 0 && t.dailyRate === 0) {
     showToast("Não há registros hoje para salvar.");
     return;
   }
-  if (!confirm("Salvar o resumo de hoje no Histórico e zerar o dia atual?")) return;
+  if (!confirm(`Salvar o resumo de hoje em ${currentCompany} e zerar o dia atual?`)) return;
 
   const { count, feesTotal, diaria, gross, totalExpenses, profit, avg } = getTotals();
   const now = new Date();
   const dateLabel = now.toLocaleDateString("pt-BR");
   const closedAt = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
-  historyDays.unshift({
+  historyData().unshift({
     id: String(Date.now()),
     dateLabel,
     closedAt,
@@ -522,27 +699,24 @@ function archiveAndResetDay() {
     totalExpenses,
     profit,
     avg,
-    deliveries: deliveries.slice(),
-    expenses: expenses.slice()
+    deliveries: t.deliveries.slice(),
+    expenses: t.expenses.slice()
   });
 
-  deliveries = [];
-  expenses = [];
-  dailyRate = 0;
+  state.todayByCompany[currentCompany] = createEmptyDay();
   saveState();
   renderAll();
-  showToast("Dia salvo no histórico e zerado!");
+  showToast(`Dia salvo em ${currentCompany}!`);
 }
 
 function resetDayDataWithoutSaving() {
-  if (deliveries.length === 0 && expenses.length === 0 && dailyRate === 0) {
+  const t = todayData();
+  if (t.deliveries.length === 0 && t.expenses.length === 0 && t.dailyRate === 0) {
     showToast("O dia já está zerado.");
     return;
   }
-  if (!confirm("Zerar entregas, diária e gastos de hoje sem salvar no histórico?")) return;
-  deliveries = [];
-  expenses = [];
-  dailyRate = 0;
+  if (!confirm(`Zerar entregas, diária e gastos de hoje em ${currentCompany} sem salvar?`)) return;
+  state.todayByCompany[currentCompany] = createEmptyDay();
   saveState();
   renderAll();
   showToast("Dia zerado.");
@@ -551,31 +725,6 @@ function resetDayDataWithoutSaving() {
 // ==========================================================
 // PWA, REDE, SOM E TOAST
 // ==========================================================
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-  deferredInstallPrompt = event;
-  const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) installBtn.classList.remove("hidden");
-});
-
-async function installApp() {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  const { outcome } = await deferredInstallPrompt.userChoice;
-  deferredInstallPrompt = null;
-  const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) installBtn.classList.add("hidden");
-  if (outcome === "accepted") {
-    showToast("App instalado!");
-  }
-}
-
-window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  const installBtn = document.getElementById("installAppBtn");
-  if (installBtn) installBtn.classList.add("hidden");
-});
-
 function applyNetworkUI() {
   const btn = document.getElementById("networkToggle");
   const text = document.getElementById("networkText");
