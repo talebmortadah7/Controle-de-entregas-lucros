@@ -534,23 +534,86 @@ function exportBackup() {
   }
 }
 
+function normalizeJsonText(raw) {
+  return String(raw || "")
+    .replace(/^\uFEFF/, "")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .trim();
+}
+
 function importBackup() {
-  const raw = prompt("Cole aqui o backup JSON:");
-  if (!raw) return;
+  const modal = document.getElementById("importBackupModal");
+  const textarea = document.getElementById("backupJsonTextarea");
+  const fileInput = document.getElementById("backupFileInput");
+  if (!modal || !textarea) return;
+
+  textarea.value = "";
+  if (fileInput) fileInput.value = "";
+  modal.classList.remove("hidden");
+  setTimeout(() => textarea.focus(), 80);
+}
+
+function closeImportBackupModal() {
+  const modal = document.getElementById("importBackupModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function handleBackupFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const textarea = document.getElementById("backupJsonTextarea");
+    if (textarea) textarea.value = String(reader.result || "");
+  };
+  reader.readAsText(file, "utf-8");
+}
+
+function applyImportedBackupText(raw) {
+  const cleaned = normalizeJsonText(raw);
+  if (!cleaned) {
+    showToast("Cole o JSON ou selecione um arquivo.");
+    return;
+  }
+
   try {
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(cleaned);
     if (!parsed.todayByCompany || !parsed.historyByCompany) {
       throw new Error("Formato inválido");
     }
-    state = parsed;
+
+    const base = createDefaultState();
+    state = {
+      todayByCompany: {
+        "Liga da Pizza": parsed.todayByCompany["Liga da Pizza"] || createEmptyDay(),
+        "Pátio da Mansa": parsed.todayByCompany["Pátio da Mansa"] || createEmptyDay()
+      },
+      historyByCompany: {
+        "Liga da Pizza": Array.isArray(parsed.historyByCompany["Liga da Pizza"]) ? parsed.historyByCompany["Liga da Pizza"] : [],
+        "Pátio da Mansa": Array.isArray(parsed.historyByCompany["Pátio da Mansa"]) ? parsed.historyByCompany["Pátio da Mansa"] : []
+      },
+      feesByCompany: {
+        "Liga da Pizza": Array.isArray(parsed.feesByCompany?.["Liga da Pizza"]) ? parsed.feesByCompany["Liga da Pizza"] : [...base.feesByCompany["Liga da Pizza"]],
+        "Pátio da Mansa": Array.isArray(parsed.feesByCompany?.["Pátio da Mansa"]) ? parsed.feesByCompany["Pátio da Mansa"] : [...base.feesByCompany["Pátio da Mansa"]]
+      }
+    };
+
     sanitizeAllDailyRates(state);
     saveState();
+    closeImportBackupModal();
     renderAll();
-    renderHistory();
+    if (currentTab === "history") renderHistory();
     showToast("Backup importado com sucesso!");
   } catch (e) {
-    showToast("JSON inválido.");
+    showToast("JSON inválido. Verifique se copiou tudo.");
   }
+}
+
+function submitImportBackup() {
+  const textarea = document.getElementById("backupJsonTextarea");
+  applyImportedBackupText(textarea ? textarea.value : "");
 }
 
 function addDelivery(feeValue) {
