@@ -347,6 +347,36 @@
       </div>
     </div>
 
+    <!-- MODAL 6: IMPORTAR BACKUP JSON -->
+    <div id="importBackupModal" class="modal-overlay hidden" onclick="closeImportBackupModal()">
+      <div class="modal-box" onclick="event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h3>Importar Backup (JSON)</h3>
+            <p>Cole o texto ou escolha o arquivo .json</p>
+          </div>
+          <button type="button" onclick="closeImportBackupModal()" class="close-modal-btn">✕</button>
+        </div>
+
+        <div class="quick-form">
+          <div class="form-group">
+            <label for="backupFileInput">Arquivo JSON (recomendado)</label>
+            <input type="file" id="backupFileInput" accept=".json,application/json" onchange="handleBackupFile(event)" />
+          </div>
+
+          <div class="form-group">
+            <label for="backupJsonTextarea">Ou cole o JSON aqui</label>
+            <textarea id="backupJsonTextarea" rows="7" placeholder='{"todayByCompany":...}' style="width:100%;font-family:monospace;font-size:12px;padding:10px;border-radius:10px;border:1px solid #cbd5e1;"></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" onclick="closeImportBackupModal()" class="btn btn-call">Cancelar</button>
+            <button type="button" onclick="submitImportBackup()" class="btn btn-primary" style="flex:1;">✅ Importar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- TOAST -->
     <div id="toast" class="toast">
       <span>✅</span>
